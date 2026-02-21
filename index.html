@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>6-7 Brainrot - A BSA Troop 7369 Creation</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hud" aria-live="polite">
+        <div class="team-card blue" id="blue-score">Blue: 0 coins</div>
+        <div class="center-card" id="round-status">First to 10 coins wins</div>
+        <div class="team-card red" id="red-score">Red: 0 coins</div>
+      </section>
+
+      <div class="canvas-wrap" id="canvas-wrap">
+        <canvas id="game" width="1280" height="720"></canvas>
+
+        <section class="menu" id="menu-screen">
+          <h1>6-7 Brainrot - A BSA Troop 7369 Creation</h1>
+          <p>
+            2v2 warzone CTF. First to 10 brain-rot coins wins. Kills give coins, captures
+            give bonus coins, robots and powerups shift momentum hard.
+          </p>
+          <p>
+            Every round starts with a short countdown. Keep an eye on your half markers so
+            you only land legal shots.
+          </p>
+          <p>
+            P1: WASD + Mouse/Space, P2: IJKL + Right Shift, P3: TFGH + Y, P4: Numpad
+            8456 + Numpad 0. Gamepads: left stick move, right stick aim, RT/A fire.
+          </p>
+          <div class="player-count-control">
+            <label for="menu-human-count">Human players</label>
+            <select id="menu-human-count" aria-label="Human players">
+              <option value="1" selected>1 Human + 3 Bots</option>
+              <option value="2">2 Humans + 2 Bots</option>
+              <option value="3">3 Humans + 1 Bot</option>
+              <option value="4">4 Humans + 0 Bots</option>
+            </select>
+          </div>
+          <p id="menu-human-summary">Current setup: 1 human, 3 bots.</p>
+          <button id="start-btn" type="button">Start Match</button>
+        </section>
+
+        <section class="overlay hidden" id="result-screen">
+          <h2 id="winner-text">Blue wins!</h2>
+          <p id="rating-text">Round summary appears here.</p>
+          <div class="player-count-control">
+            <label for="result-human-count">Human players</label>
+            <select id="result-human-count" aria-label="Human players">
+              <option value="1" selected>1 Human + 3 Bots</option>
+              <option value="2">2 Humans + 2 Bots</option>
+              <option value="3">3 Humans + 1 Bot</option>
+              <option value="4">4 Humans + 0 Bots</option>
+            </select>
+          </div>
+          <p id="result-human-summary">Next round setup: 1 human, 3 bots.</p>
+          <button id="restart-btn" type="button">Play Again</button>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="game.js"></script>
+  </body>
+</html>

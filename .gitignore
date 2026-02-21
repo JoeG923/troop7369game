@@ -1,0 +1,34 @@
+# OS + editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local env/config
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build/test artifacts
+output/
+coverage/
+playwright-report/
+test-results/
+
+# Agent workflow scratch files
+progress.md
