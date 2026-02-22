@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const PORT = Number(process.env.GAME_TEST_PORT || 5182);
 const URL = `http://127.0.0.1:${PORT}`;
-const EXPECTED_TITLE = '6-7 Brainrot - A BSA Troop 7369 Creation';
+const EXPECTED_TITLE = '6-7 Brain Rot CTF, by BSA Troop 7369';
 
 function fail(message) {
   throw new Error(message);
@@ -99,7 +99,14 @@ async function main() {
     await page.goto(URL, { waitUntil: 'domcontentloaded' });
     assert((await page.title()) === EXPECTED_TITLE, 'Page title mismatch.');
     const heading = await page.locator('#menu-screen h1').innerText();
-    assert(heading.includes('6-7 Brainrot'), 'Menu heading did not update.');
+    assert(heading.includes('6-7 Brain Rot CTF'), 'Menu heading did not update.');
+    const menuText = await page.locator('#menu-screen').innerText();
+    assert(menuText.includes('Keyboard:'), 'Menu should explain keyboard controls.');
+    assert(menuText.includes('Controllers (Bluetooth or USB):'), 'Menu should explain controller support.');
+    assert(
+      menuText.includes('C1->P1') || menuText.includes('C1→P1'),
+      'Menu should show controller-to-player mapping.'
+    );
 
     // Test 2: countdown starts before gameplay.
     await page.selectOption('#menu-human-count', '2');
@@ -114,6 +121,38 @@ async function main() {
     // Test 3: unique hat assignment across players.
     const hats = new Set((state.players || []).map((p) => p.hat));
     assert(hats.size === 4, 'Players should have 4 unique hats.');
+
+    // Test 3b: powerup guns must do meaningful damage (not equal to plain pistol).
+    const powerProbe = await page.evaluate(() => window.__gameTestHooks?.probePowerWeaponDamage?.() || null);
+    assert(powerProbe, 'Missing weapon damage probe from test hooks.');
+    assert(powerProbe.pistolDamage > 0, 'Pistol should deal damage in probe.');
+    assert(powerProbe.rifleDamage > powerProbe.pistolDamage, 'Rifle powerup should out-damage pistol per shot.');
+    assert(powerProbe.scatterDamage > powerProbe.pistolDamage, 'Scatter powerup should out-damage pistol up close.');
+    assert(powerProbe.minigunDamage > 0, 'Minigun powerup should deal damage.');
+
+    // Test 3c: bots should not fire when every target is in an illegal half.
+    const illegalBotShots = await page.evaluate(
+      () => window.__gameTestHooks?.probeBotIllegalShotAttempts?.() ?? -1
+    );
+    assert(illegalBotShots === 0, `Bots fired illegally when they should hold fire (shots=${illegalBotShots}).`);
+
+    // Test 3d: bots should stay active, cross lanes, and contest the map.
+    const botEngagement = await page.evaluate(
+      () => window.__gameTestHooks?.probeBotEngagementQuality?.() || null
+    );
+    assert(botEngagement, 'Missing bot engagement probe from test hooks.');
+    assert(
+      botEngagement.movingBots >= 3,
+      `Bots are too passive (movingBots=${botEngagement.movingBots}).`
+    );
+    assert(
+      botEngagement.offensiveCrossings >= 1,
+      `Bots are not pressing offense (offensiveCrossings=${botEngagement.offensiveCrossings}).`
+    );
+    assert(
+      botEngagement.shotsCreated >= 2,
+      `Bots are not engaging enough (shotsCreated=${botEngagement.shotsCreated}).`
+    );
 
     // Test 4: 4-human selection enables all four human slots.
     await page.goto(URL, { waitUntil: 'domcontentloaded' });

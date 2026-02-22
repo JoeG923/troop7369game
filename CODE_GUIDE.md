@@ -1,4 +1,4 @@
-# Code Guide For Teens
+# Code Guide
 
 This file explains the game code in normal language, no advanced programming background required.
 
@@ -65,6 +65,10 @@ Functions like `createPlayer`, `createFlag`, `createPickup`, `createRobot` build
 
 This is why many control types can work together.
 
+`getConnectedGamepads()` and `updateControllerStatus()` keep a live
+"Controllers connected" message on the menu/result screens so players can confirm
+Bluetooth/USB controller mapping before the round starts.
+
 ## 9) Combat
 `attemptShoot(player)` creates bullets.
 `applyDamage(target, amount, ...)` handles:
@@ -78,6 +82,8 @@ This is why many control types can work together.
 `updateFlags(dt)` handles steal/return/capture behavior.
 `updatePickups(dt)` handles pickup collect + respawn.
 `updateRobots(dt)` controls popup turrets.
+`updateAiPlayer(dt)` decides how bots push lanes, defend, chase pickups, and reposition
+when they cannot take a legal shot yet.
 
 ## 11) Frame updates
 `updateGame(dt)` is the main simulation step when the game is running.
@@ -105,8 +111,7 @@ This is how Playwright tests can validate gameplay deterministically.
 4. start animation loop
 
 ## If you want to change something
-- Want different damage? Change `SHOT_DAMAGE`.
-- Want faster weapons? Edit `WEAPON_CONFIGS`.
+- Want different weapon damage or fire speed? Edit `WEAPON_CONFIGS`.
 - Want more pickups? Add entries to `PICKUP_SPAWNS`.
 - Want more walls? Add entries to `OBSTACLES`.
 - Want different controls? Edit `CONTROL_PROFILES`.

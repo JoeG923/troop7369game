@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>6-7 Brainrot - A BSA Troop 7369 Creation</title>
+    <title>6-7 Brain Rot CTF, by BSA Troop 7369</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -18,7 +18,7 @@
         <canvas id="game" width="1280" height="720"></canvas>
 
         <section class="menu" id="menu-screen">
-          <h1>6-7 Brainrot - A BSA Troop 7369 Creation</h1>
+          <h1>6-7 Brain Rot CTF, by BSA Troop 7369</h1>
           <p>
             2v2 warzone CTF. First to 10 brain-rot coins wins. Kills give coins, captures
             give bonus coins, robots and powerups shift momentum hard.
@@ -28,8 +28,12 @@
             you only land legal shots.
           </p>
           <p>
-            P1: WASD + Mouse/Space, P2: IJKL + Right Shift, P3: TFGH + Y, P4: Numpad
-            8456 + Numpad 0. Gamepads: left stick move, right stick aim, RT/A fire.
+            Keyboard: P1 WASD + Mouse/Space, P2 IJKL + Right Shift, P3 TFGH + Y, P4 Numpad
+            8456 + Numpad 0.
+          </p>
+          <p>
+            Controllers (Bluetooth or USB): up to 4. Left stick move, right stick aim, RT/A fire.
+            Connected controller order maps to players: C1→P1, C2→P2, C3→P3, C4→P4.
           </p>
           <div class="player-count-control">
             <label for="menu-human-count">Human players</label>
@@ -41,6 +45,9 @@
             </select>
           </div>
           <p id="menu-human-summary">Current setup: 1 human, 3 bots.</p>
+          <p id="menu-controller-status" class="controller-status">
+            Controllers connected: 0/4. Waiting for gamepads.
+          </p>
           <button id="start-btn" type="button">Start Match</button>
         </section>
 
@@ -57,8 +64,13 @@
             </select>
           </div>
           <p id="result-human-summary">Next round setup: 1 human, 3 bots.</p>
+          <p id="result-controller-status" class="controller-status">
+            Controllers connected: 0/4. Waiting for gamepads.
+          </p>
           <button id="restart-btn" type="button">Play Again</button>
         </section>
+
+        <button id="fullscreen-btn" class="fullscreen-btn" type="button">Fullscreen (F)</button>
       </div>
     </main>
 

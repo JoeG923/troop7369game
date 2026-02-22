@@ -12,6 +12,8 @@
 // Canvas + UI elements from index.html.
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+const canvasWrap = document.getElementById("canvas-wrap");
+const fullscreenBtn = document.getElementById("fullscreen-btn");
 
 const menuScreen = document.getElementById("menu-screen");
 const resultScreen = document.getElementById("result-screen");
@@ -26,6 +28,8 @@ const menuHumanCount = document.getElementById("menu-human-count");
 const resultHumanCount = document.getElementById("result-human-count");
 const menuHumanSummary = document.getElementById("menu-human-summary");
 const resultHumanSummary = document.getElementById("result-human-summary");
+const menuControllerStatus = document.getElementById("menu-controller-status");
+const resultControllerStatus = document.getElementById("result-controller-status");
 
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
@@ -38,9 +42,8 @@ const WIN_COINS = 10;
 const FLAG_RETURN_TIME = 8;
 const RESPAWN_TIME = 3;
 const MAX_HP = 100;
-const SHOT_DAMAGE = 25;
 const START_COUNTDOWN = 3;
-const GAME_TITLE = "6-7 Brainrot - A BSA Troop 7369 Creation";
+const GAME_TITLE = "6-7 Brain Rot CTF, by BSA Troop 7369";
 
 // Team identity and map-side metadata.
 const TEAM_META = {
@@ -135,6 +138,7 @@ const CONTROL_PROFILES = [
 const WEAPON_CONFIGS = {
   pistol: {
     name: "Pistol",
+    damage: 25,
     cooldown: 1,
     bulletSpeed: 640,
     spread: 0.01,
@@ -144,6 +148,7 @@ const WEAPON_CONFIGS = {
   },
   rifle: {
     name: "Rifle",
+    damage: 34,
     cooldown: 0.62,
     bulletSpeed: 760,
     spread: 0.02,
@@ -153,6 +158,7 @@ const WEAPON_CONFIGS = {
   },
   scatter: {
     name: "Scatter",
+    damage: 14,
     cooldown: 0.95,
     bulletSpeed: 580,
     spread: 0.26,
@@ -162,6 +168,7 @@ const WEAPON_CONFIGS = {
   },
   minigun: {
     name: "Minigun",
+    damage: 18,
     cooldown: 0.1,
     bulletSpeed: 700,
     spread: 0.06,
@@ -287,6 +294,8 @@ const state = {
   winner: null,
   winReason: "",
   cameraShake: 0,
+  controllerStatusText: "",
+  controllerPollTimer: 0,
   assets: { images: {}, loaded: false, failures: [] },
 };
 
@@ -599,6 +608,12 @@ function createPlayer(id, name, team, x, y, controlIndex, role) {
     aiStrafeTimer: randomRange(0.2, 1.1),
     aiStrafeDir: Math.random() < 0.5 ? -1 : 1,
     aiFireBias: randomRange(0.52, 0.8),
+    aiPlanMode: "push",
+    aiPlanTimer: randomRange(1.2, 3.2),
+    aiFlankOffset: randomRange(-140, 140),
+    aiStuckTimer: 0,
+    aiLastX: x,
+    aiLastY: y,
     speedBoostTimer: 0,
     rapidBoostTimer: 0,
     weaponTimer: 0,
@@ -675,6 +690,7 @@ function syncHumanSelectors() {
   if (resultHumanSummary) {
     resultHumanSummary.textContent = `Next round setup: ${humanText(state.humanPlayerCount)}, ${botText(bots)}.`;
   }
+  updateControllerStatus();
 }
 
 function setHumanPlayerCount(value) {
@@ -710,6 +726,12 @@ function assignPlayerControlModes() {
     player.aiStrafeDir = Math.random() < 0.5 ? -1 : 1;
     player.aiWanderAngle = randomRange(0, Math.PI * 2);
     player.aiFireBias = randomRange(0.42, 0.68) * skill.shoot;
+    player.aiPlanMode = "push";
+    player.aiPlanTimer = randomRange(1.2, 3.2);
+    player.aiFlankOffset = randomRange(-140, 140);
+    player.aiStuckTimer = 0;
+    player.aiLastX = player.x;
+    player.aiLastY = player.y;
     player.hatIndex = player.controlIndex % PLAYER_HATS.length;
   }
 
@@ -882,9 +904,14 @@ function keyboardPressed(keys = [], codes = []) {
   return keys.some((key) => input.keys.has(key)) || codes.some((code) => input.codes.has(code));
 }
 
-function getGamepadSnapshot(index) {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const gp = pads && pads[index] ? pads[index] : null;
+function getConnectedGamepads() {
+  const pads = navigator.getGamepads ? Array.from(navigator.getGamepads() || []) : [];
+  return pads.filter((pad) => Boolean(pad && pad.connected));
+}
+
+function getGamepadSnapshot(slot) {
+  const connected = getConnectedGamepads();
+  const gp = connected[slot] || null;
   if (!gp) return null;
 
   const lx = gp.axes[0] || 0;
@@ -912,9 +939,49 @@ function getGamepadSnapshot(index) {
   };
 }
 
+function updateControllerStatus() {
+  const connected = getConnectedGamepads();
+  const count = Math.min(4, connected.length);
+  let mapping = "Waiting for gamepads.";
+  if (count > 0) {
+    const pairs = [];
+    for (let i = 0; i < count; i += 1) {
+      pairs.push(`C${i + 1}->P${i + 1}`);
+    }
+    mapping = `Active mapping: ${pairs.join(", ")}.`;
+  }
+
+  const text = `Controllers connected: ${count}/4. ${mapping}`;
+  if (text === state.controllerStatusText) return;
+  state.controllerStatusText = text;
+  if (menuControllerStatus) menuControllerStatus.textContent = text;
+  if (resultControllerStatus) resultControllerStatus.textContent = text;
+}
+
 function getNearestEnemy(player, maxDistanceSq = Infinity) {
   const candidates = state.players.filter(
     (other) => other.team !== player.team && !isDead(other)
+  );
+
+  let best = null;
+  let bestD2 = maxDistanceSq;
+  for (const enemy of candidates) {
+    const d2 = dist2(player.x, player.y, enemy.x, enemy.y);
+    if (d2 < bestD2) {
+      best = enemy;
+      bestD2 = d2;
+    }
+  }
+  return best;
+}
+
+function getNearestLegalTarget(player, maxDistanceSq = Infinity) {
+  const candidates = state.players.filter(
+    (other) => (
+      other.team !== player.team &&
+      !isDead(other) &&
+      canTeamShootTarget(player.team, other.x)
+    )
   );
 
   let best = null;
@@ -994,17 +1061,65 @@ function aiObjective(player) {
   }
 
   if (player.role === "defender") {
+    const ownFlagUnderPressure = ownFlag.carrierId !== null || ownFlag.droppedTimer > 0;
+    if (ownFlagUnderPressure) {
+      return {
+        x: ownBaseX + (player.team === "blue" ? 56 : -56),
+        y: HEIGHT * 0.5 + player.aiBias * 120,
+        mode: "defend",
+      };
+    }
+
+    const holdX = player.team === "blue" ? HALF - 112 : HALF + 112;
+    const holdY = clamp(
+      HEIGHT * 0.5 + Math.sin(state.time * 0.9 + player.aiBias * 2.4) * 140,
+      94,
+      HEIGHT - 94
+    );
     return {
-      x: ownBaseX + (player.team === "blue" ? 64 : -64),
-      y: HEIGHT * 0.5 + player.aiBias * 120,
-      mode: "defend",
+      x: holdX,
+      y: holdY,
+      mode: "hold_mid",
     };
   }
 
   return {
     x: enemyFlag.x,
-    y: enemyFlag.y + player.aiBias * 34,
+    y: enemyFlag.y + player.aiBias * 56,
     mode: "steal",
+  };
+}
+
+function chooseAiPickupObjective(player) {
+  let best = null;
+  let bestScore = -Infinity;
+
+  for (const pickup of state.pickups) {
+    if (!pickup.active) continue;
+    if (pickup.type === "medkit" && player.hp > 62) continue;
+    if (pickup.type === "shield" && player.shieldShots > 0) continue;
+    if (pickup.type === "speed" && player.speedBoostTimer > 2) continue;
+    if (pickup.type === "rapid" && player.rapidBoostTimer > 2) continue;
+    if (pickup.type === "minigun" && player.minigunTimer > 1) continue;
+    if (pickup.type === "weapon_crate" && player.weaponTimer > 2) continue;
+
+    const distance = Math.hypot(pickup.x - player.x, pickup.y - player.y);
+    const value =
+      (pickup.type === "minigun" ? 1.35 : 1) *
+      (pickup.type === "medkit" && player.hp < 40 ? 1.3 : 1) *
+      (pickup.type === "weapon_crate" ? 1.18 : 1);
+    const score = value / (distance + 55);
+    if (score > bestScore) {
+      bestScore = score;
+      best = pickup;
+    }
+  }
+
+  if (!best) return null;
+  return {
+    x: best.x,
+    y: best.y,
+    mode: "pickup",
   };
 }
 
@@ -1018,46 +1133,98 @@ function updateAiPlayer(player, dt) {
     player.aiFireBias = randomRange(0.42, 0.72) * player.aiShootSkill;
   }
 
+  player.aiPlanTimer -= dt;
+  if (player.aiPlanTimer <= 0) {
+    player.aiPlanTimer = randomRange(1.2, 3.1);
+    player.aiFlankOffset = randomRange(-160, 160);
+
+    const roll = Math.random();
+    if (player.role === "runner") {
+      player.aiPlanMode = roll < 0.62 ? "push" : roll < 0.87 ? "pickup" : "mid";
+    } else if (player.role === "defender") {
+      player.aiPlanMode = roll < 0.46 ? "hold_mid" : roll < 0.82 ? "pickup" : "push";
+    } else {
+      player.aiPlanMode = roll < 0.52 ? "push" : roll < 0.78 ? "mid" : "pickup";
+    }
+  }
+
   player.aiStrafeTimer -= dt;
   if (player.aiStrafeTimer <= 0) {
     player.aiStrafeTimer = randomRange(0.35, 1.3);
     player.aiStrafeDir = Math.random() < 0.5 ? -1 : 1;
   }
 
-  const objective = aiObjective(player);
+  let objective = aiObjective(player);
+  if (player.aiPlanMode === "pickup") {
+    const pickupObjective = chooseAiPickupObjective(player);
+    if (pickupObjective) objective = pickupObjective;
+  } else if (player.aiPlanMode === "mid" && objective.mode === "steal") {
+    objective = {
+      x: player.team === "blue" ? HALF - 72 : HALF + 72,
+      y: clamp(HEIGHT * 0.5 + player.aiFlankOffset * 0.5, 90, HEIGHT - 90),
+      mode: "mid",
+    };
+  }
   const enemy = getNearestEnemy(player, 430 * 430);
+  const legalEnemy = getNearestLegalTarget(player, 430 * 430);
 
-  let mx = objective.x - player.x + Math.cos(player.aiWanderAngle) * 42 * player.aiMoveSkill;
-  let my = objective.y - player.y + Math.sin(player.aiWanderAngle) * 42 * player.aiMoveSkill;
+  const objectiveWeight = objective.mode === "steal" || objective.mode === "return" ? 1.08 : 0.95;
+  let mx = (objective.x - player.x) * objectiveWeight + Math.cos(player.aiWanderAngle) * 42 * player.aiMoveSkill;
+  let my = (objective.y - player.y) * objectiveWeight + Math.sin(player.aiWanderAngle) * 42 * player.aiMoveSkill;
 
   if (enemy) {
     const dx = enemy.x - player.x;
     const dy = enemy.y - player.y;
     const d = Math.hypot(dx, dy) || 1;
 
-    if (canTeamShootTarget(player.team, enemy.x)) {
+    if (legalEnemy) {
+      const ldx = legalEnemy.x - player.x;
+      const ldy = legalEnemy.y - player.y;
+      const ld = Math.hypot(ldx, ldy) || 1;
       if (objective.mode !== "steal" || player.role !== "runner" || d < 160) {
-        const strafeX = (-dy / d) * 110 * player.aiStrafeDir * player.aiMoveSkill;
-        const strafeY = (dx / d) * 110 * player.aiStrafeDir * player.aiMoveSkill;
-        mx += dx * (0.2 + 0.16 * player.aiMoveSkill) + strafeX;
-        my += dy * (0.2 + 0.16 * player.aiMoveSkill) + strafeY;
+        const strafeX = (-ldy / ld) * 110 * player.aiStrafeDir * player.aiMoveSkill;
+        const strafeY = (ldx / ld) * 110 * player.aiStrafeDir * player.aiMoveSkill;
+        mx += ldx * (0.2 + 0.16 * player.aiMoveSkill) + strafeX;
+        my += ldy * (0.2 + 0.16 * player.aiMoveSkill) + strafeY;
       }
 
-      const aimJitter = randomRange(-0.2, 0.2) * (1.12 - player.aiAimSkill);
-      player.aimAngle = Math.atan2(dy, dx) + aimJitter;
+      const aimJitter = randomRange(-0.24, 0.24) * (1.16 - player.aiAimSkill);
+      player.aimAngle = Math.atan2(ldy, ldx) + aimJitter;
 
-      const pressure = clamp((430 - d) / 430, 0, 1);
-      const fireChancePerSecond = clamp(player.aiFireBias * (0.48 + pressure * 0.74), 0.16, 0.76);
+      const pressure = clamp((430 - ld) / 430, 0, 1);
+      const fireChancePerSecond = clamp(player.aiFireBias * (0.42 + pressure * 0.62), 0.13, 0.66);
       if (Math.random() < fireChancePerSecond * dt) {
-        attemptShoot(player);
+        attemptShoot(player, legalEnemy);
       }
     } else {
+      // No legal shot yet, so reposition to the half-line lane nearest the enemy.
+      const laneX = player.team === "blue" ? HALF - 56 : HALF + 56;
+      const laneY = clamp(enemy.y + player.aiFlankOffset * 0.22, 90, HEIGHT - 90);
+      mx += (laneX - player.x) * (0.88 + player.aiMoveSkill * 0.24);
+      my += (laneY - player.y) * (0.78 + player.aiMoveSkill * 0.16);
       player.aimAngle = Math.atan2(dy, dx);
     }
   }
 
+  const moved = Math.hypot(player.x - player.aiLastX, player.y - player.aiLastY);
+  if (moved < 1.2) {
+    player.aiStuckTimer += dt;
+  } else {
+    player.aiStuckTimer = Math.max(0, player.aiStuckTimer - dt * 1.8);
+  }
+
+  if (player.aiStuckTimer > 0.55) {
+    player.aiStuckTimer = 0;
+    player.aiWanderAngle = randomRange(0, Math.PI * 2);
+    player.aiStrafeDir *= -1;
+    mx += Math.cos(player.aiWanderAngle) * 220;
+    my += Math.sin(player.aiWanderAngle) * 220;
+  }
+  player.aiLastX = player.x;
+  player.aiLastY = player.y;
+
   const move = normalize(mx, my);
-  if (Math.hypot(mx, my) < 6) {
+  if (Math.hypot(mx, my) < 2.2) {
     return { x: 0, y: 0 };
   }
   return { x: move.x, y: move.y };
@@ -1181,13 +1348,21 @@ function resolvePlayerCollisions() {
 }
 
 // Fires current weapon and creates bullets.
-function attemptShoot(player) {
+function attemptShoot(player, preferredTarget = null) {
   if (state.mode !== "playing" || isDead(player) || player.shootCooldown > 0) return;
 
-  const nearest = getNearestEnemy(player);
-  if (nearest) {
-    player.aimAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
-  }
+  const target = (
+    preferredTarget &&
+    !isDead(preferredTarget) &&
+    preferredTarget.team !== player.team &&
+    canTeamShootTarget(player.team, preferredTarget.x)
+  )
+    ? preferredTarget
+    : getNearestLegalTarget(player);
+
+  // Respect the game rule: no legal target in your half means no shot is fired.
+  if (!target) return;
+  player.aimAngle = Math.atan2(target.y - player.y, target.x - player.x);
 
   const weapon = getWeaponConfig(player);
   const rapidMultiplier = player.rapidBoostTimer > 0 ? 0.54 : 1;
@@ -1207,7 +1382,7 @@ function attemptShoot(player) {
       ownerId: player.id,
       team: player.team,
       life: 1.2,
-      damage: SHOT_DAMAGE,
+      damage: weapon.damage,
       color: weapon.tracerColor,
       robot: false,
     });
@@ -1713,10 +1888,10 @@ function drawBrandBanner() {
 
   ctx.fillStyle = "#243323";
   ctx.font = "bold 26px Trebuchet MS";
-  ctx.fillText("6-7 Brainrot", x + 16, y + 30);
+  ctx.fillText("6-7 Brain Rot CTF,", x + 16, y + 30);
   ctx.font = "bold 17px Trebuchet MS";
   ctx.fillStyle = "#375336";
-  ctx.fillText("A BSA Troop 7369 Creation", x + 16, y + 54);
+  ctx.fillText("by BSA Troop 7369", x + 16, y + 54);
 }
 
 function drawCountdownOverlay() {
@@ -2191,12 +2366,164 @@ window.advanceTime = (ms) => {
     tick(FIXED_DT);
   }
 };
+
+function probeWeaponDamage(weaponType) {
+  const shooter = getPlayerById("blue_1");
+  const target = getPlayerById("red_1");
+  if (!shooter || !target) return 0;
+
+  shooter.x = HALF - 190;
+  shooter.y = HEIGHT * 0.5;
+  target.x = HALF - 136;
+  target.y = HEIGHT * 0.5;
+  shooter.deadTimer = 0;
+  target.deadTimer = 0;
+  shooter.hp = MAX_HP;
+  target.hp = MAX_HP;
+  shooter.shootCooldown = 0;
+  shooter.carryingFlag = null;
+  target.carryingFlag = null;
+  shooter.weaponType = weaponType;
+  shooter.weaponTimer = weaponType === "pistol" ? 0 : 99;
+  shooter.minigunTimer = weaponType === "minigun" ? 99 : 0;
+  shooter.aimAngle = 0;
+  target.shieldShots = 0;
+
+  state.bullets = [];
+  const before = target.hp;
+  attemptShoot(shooter);
+  for (let i = 0; i < 30; i += 1) {
+    updateBullets(FIXED_DT);
+  }
+  return before - target.hp;
+}
+
+function probeBotIllegalShotAttempts() {
+  const prevMode = state.mode;
+  const prevHumanCount = state.humanPlayerCount;
+
+  resetState();
+  state.mode = "playing";
+  setHumanPlayerCount(1);
+  for (const player of state.players) {
+    player.isHuman = false;
+    player.deadTimer = 0;
+    player.hp = MAX_HP;
+    player.shootCooldown = 0;
+    player.shieldShots = 0;
+    player.weaponType = "pistol";
+    player.weaponTimer = 0;
+    player.minigunTimer = 0;
+    player.baseSpeed = 0;
+  }
+
+  // Place teams so every enemy is in the opponent half (all shots should be illegal).
+  state.players[0].x = HALF - 240; state.players[0].y = HEIGHT * 0.42;
+  state.players[1].x = HALF - 170; state.players[1].y = HEIGHT * 0.58;
+  state.players[2].x = HALF + 170; state.players[2].y = HEIGHT * 0.42;
+  state.players[3].x = HALF + 240; state.players[3].y = HEIGHT * 0.58;
+
+  state.bullets = [];
+  let createdShots = 0;
+  for (let i = 0; i < 240; i += 1) {
+    const before = state.bullets.length;
+    updatePlayers(FIXED_DT);
+    const after = state.bullets.length;
+    if (after > before) createdShots += after - before;
+    updateBullets(FIXED_DT);
+  }
+
+  resetState();
+  setHumanPlayerCount(prevHumanCount);
+  state.mode = prevMode;
+  return createdShots;
+}
+
+function probeBotEngagementQuality() {
+  const prevMode = state.mode;
+  const prevHumanCount = state.humanPlayerCount;
+
+  resetState();
+  setHumanPlayerCount(1);
+  state.mode = "playing";
+  state.robots = [];
+  state.pickups = [];
+  state.bullets = [];
+
+  for (const player of state.players) {
+    player.isHuman = false;
+    player.deadTimer = 0;
+    player.hp = MAX_HP;
+    player.shieldShots = 0;
+    player.shootCooldown = 0;
+  }
+
+  const distances = new Map(state.players.map((p) => [p.id, 0]));
+  const crossed = new Set();
+  let shots = 0;
+
+  for (let i = 0; i < 960; i += 1) {
+    const before = new Map(state.players.map((p) => [p.id, { x: p.x, y: p.y }]));
+    const beforeBullets = state.bullets.length;
+
+    updatePlayers(FIXED_DT);
+    updateBullets(FIXED_DT);
+    updateFlags(FIXED_DT);
+
+    const afterBullets = state.bullets.length;
+    if (afterBullets > beforeBullets) shots += afterBullets - beforeBullets;
+
+    for (const player of state.players) {
+      const prev = before.get(player.id);
+      if (!prev) continue;
+      const d = Math.hypot(player.x - prev.x, player.y - prev.y);
+      distances.set(player.id, (distances.get(player.id) || 0) + d);
+
+      if (player.team === "blue" && player.x > HALF + 30) crossed.add(player.id);
+      if (player.team === "red" && player.x < HALF - 30) crossed.add(player.id);
+    }
+  }
+
+  const movingBots = [...distances.values()].filter((d) => d > 260).length;
+  const totalDistance = [...distances.values()].reduce((sum, d) => sum + d, 0);
+  const offensiveCrossings = crossed.size;
+
+  resetState();
+  setHumanPlayerCount(prevHumanCount);
+  state.mode = prevMode;
+
+  return {
+    movingBots,
+    totalDistance,
+    offensiveCrossings,
+    shotsCreated: shots,
+  };
+}
+
 window.__gameTestHooks = {
   forceEnd(team = "blue", reason = "Forced test finish") {
     endMatch(team === "red" ? "red" : "blue", reason);
   },
   setHumanCount(count) {
     setHumanPlayerCount(count);
+  },
+  probePowerWeaponDamage() {
+    const prevMode = state.mode;
+    state.mode = "playing";
+    const report = {
+      pistolDamage: probeWeaponDamage("pistol"),
+      rifleDamage: probeWeaponDamage("rifle"),
+      scatterDamage: probeWeaponDamage("scatter"),
+      minigunDamage: probeWeaponDamage("minigun"),
+    };
+    state.mode = prevMode;
+    return report;
+  },
+  probeBotIllegalShotAttempts() {
+    return probeBotIllegalShotAttempts();
+  },
+  probeBotEngagementQuality() {
+    return probeBotEngagementQuality();
   },
 };
 
@@ -2287,7 +2614,8 @@ function setupEvents() {
     input.keys.add(event.key.toLowerCase());
     input.codes.add(event.code);
 
-    if (event.key.toLowerCase() === "f") {
+    if (event.code === "KeyF") {
+      event.preventDefault();
       toggleFullscreen();
     }
 
@@ -2329,15 +2657,86 @@ function setupEvents() {
 
   startBtn.addEventListener("click", () => startMatch());
   restartBtn.addEventListener("click", () => startMatch());
+  if (fullscreenBtn) {
+    fullscreenBtn.addEventListener("click", () => toggleFullscreen());
+  }
+
+  window.addEventListener("gamepadconnected", () => {
+    state.controllerPollTimer = 0;
+    updateControllerStatus();
+  });
+  window.addEventListener("gamepaddisconnected", () => {
+    state.controllerPollTimer = 0;
+    updateControllerStatus();
+  });
+
+  document.addEventListener("fullscreenchange", updateFullscreenButton);
+  document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
 }
 
 // Fullscreen toggle helper.
+function getFullscreenElement() {
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function updateFullscreenButton() {
+  if (!fullscreenBtn) return;
+  fullscreenBtn.textContent = getFullscreenElement() ? "Exit Fullscreen (F)" : "Fullscreen (F)";
+}
+
+async function requestElementFullscreen(element) {
+  if (element.requestFullscreen) {
+    await element.requestFullscreen();
+    return;
+  }
+  if (element.webkitRequestFullscreen) {
+    await element.webkitRequestFullscreen();
+    return;
+  }
+  if (element.mozRequestFullScreen) {
+    await element.mozRequestFullScreen();
+    return;
+  }
+  if (element.msRequestFullscreen) {
+    await element.msRequestFullscreen();
+  }
+}
+
+async function exitAnyFullscreen() {
+  if (document.exitFullscreen) {
+    await document.exitFullscreen();
+    return;
+  }
+  if (document.webkitExitFullscreen) {
+    await document.webkitExitFullscreen();
+    return;
+  }
+  if (document.mozCancelFullScreen) {
+    await document.mozCancelFullScreen();
+    return;
+  }
+  if (document.msExitFullscreen) {
+    await document.msExitFullscreen();
+  }
+}
+
 async function toggleFullscreen() {
   try {
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-    else await document.exitFullscreen();
+    if (!getFullscreenElement()) {
+      await requestElementFullscreen(canvasWrap || document.documentElement);
+    } else {
+      await exitAnyFullscreen();
+    }
   } catch {
     // Browser may deny fullscreen in restricted contexts.
+  } finally {
+    updateFullscreenButton();
   }
 }
 
@@ -2357,6 +2756,11 @@ function frame(now) {
   }
 
   if (accumulator > 0) draw();
+  state.controllerPollTimer -= delta;
+  if (state.controllerPollTimer <= 0) {
+    state.controllerPollTimer = 0.25;
+    updateControllerStatus();
+  }
   requestAnimationFrame(frame);
 }
 
@@ -2365,6 +2769,8 @@ async function init() {
   setHumanPlayerCount(1);
   resetState();
   setupEvents();
+  updateFullscreenButton();
+  updateControllerStatus();
   await loadAssets();
   draw();
 

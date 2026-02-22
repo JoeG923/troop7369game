@@ -75,6 +75,15 @@ body {
     0 0 0 2px rgba(23, 57, 44, 0.7) inset;
 }
 
+.fullscreen-btn {
+  position: absolute;
+  right: 0.75rem;
+  top: 0.75rem;
+  z-index: 30;
+  padding: 0.48rem 0.9rem;
+  font-size: 0.86rem;
+}
+
 canvas {
   width: 100%;
   height: auto;
@@ -113,6 +122,11 @@ canvas {
   max-width: 68ch;
   margin: 0;
   line-height: 1.4;
+}
+
+.controller-status {
+  font-weight: 700;
+  color: #c7f6cb;
 }
 
 .player-count-control {

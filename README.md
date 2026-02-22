@@ -1,4 +1,4 @@
-# 6-7 Brainrot - A BSA Troop 7369 Creation
+# 6-7 Brain Rot CTF, by BSA Troop 7369
 
 A 2v2 capture-the-flag browser game with local multiplayer (1 to 4 humans), bots, powerups, and warzone-style combat.
 
@@ -19,14 +19,18 @@ A 2v2 capture-the-flag browser game with local multiplayer (1 to 4 humans), bots
 - `P4`: Numpad `8/4/5/6`, shoot with `Numpad 0`
 
 ### Gamepads (up to 4)
+- Bluetooth and USB controllers are supported via the browser Gamepad API.
+- Mapping by connected order: `C1 -> P1`, `C2 -> P2`, `C3 -> P3`, `C4 -> P4`
 - Left stick: move
 - Right stick: aim
 - `RT` or `A`: shoot
+- The start and result screens show a live controller status line so you can verify mapping before a round.
 
 ### Global
 - `Enter`: start from menu
 - `R`: restart after game over
 - `F`: toggle fullscreen
+- `Fullscreen (F)` button: click to toggle fullscreen if keyboard shortcut is blocked
 
 ## Human Player Selection
 At the **start menu** and **play again screen**, choose `1` to `4` human players.
@@ -56,17 +60,6 @@ python3 -m http.server 5174
 Open:
 - `http://127.0.0.1:5174`
 
-## Quick developer commands
-```bash
-# syntax checks
-node --check game.js
-node --check tools/generate_assets.mjs
-node --check tools/test_gameplay_quality.mjs
-
-# end-to-end gameplay quality test
-node tools/test_gameplay_quality.mjs
-```
-
 ## Generate/refresh art (Gemini)
 This project includes a Gemini image generator script for field, logo, faces, hats, weapons, props, and pickups.
 
@@ -83,11 +76,12 @@ Optional overrides:
 - `GEMINI_API_KEY`
 - `GEMINI_IMAGE_MODEL`
 
-## Test the game
+## Testing
 ### Fast syntax checks
 ```bash
 node --check game.js
 node --check tools/generate_assets.mjs
+node --check tools/test_gameplay_quality.mjs
 ```
 
 ### Integration gameplay quality test
@@ -97,8 +91,11 @@ node tools/test_gameplay_quality.mjs
 
 This test verifies:
 - title and menu updates
+- keyboard/controller control instructions on menu
 - countdown start flow
 - 1-4 human control assignment
+- powerup weapon damage behavior
+- bots obey legal-shot rules and still stay active
 - per-slot movement input response
 - anti-sticking collision behavior
 - end screen rendering
@@ -113,7 +110,7 @@ Artifacts are saved in:
 - `assets/generated/`: generated art assets
 - `tools/generate_assets.mjs`: Gemini art pipeline
 - `tools/test_gameplay_quality.mjs`: integration test script
-- `CODE_GUIDE_FOR_TEENS.md`: plain-language code walkthrough
+- `CODE_GUIDE.md`: plain-language code walkthrough
 
 ## Code cleanup notes
 - Movement and collision code is centralized in `updatePlayers()`, `moveWithWalls()`, and `resolvePlayerCollisions()` to avoid sticky-player behavior.

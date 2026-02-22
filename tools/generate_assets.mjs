@@ -16,7 +16,7 @@ const prompts = [
   {
     file: "logo.png",
     prompt:
-      "Retro 8-bit game title logo that says '6-7 Brainrot - A BSA Troop 7369 Creation', blue and red split accent theme, transparent background, crisp sticker style.",
+      "Retro 8-bit game title logo that says '6-7 Brain Rot CTF, by BSA Troop 7369', blue and red split accent theme, transparent background, crisp sticker style.",
   },
   {
     file: "flag_blue.png",
