@@ -60,6 +60,18 @@ python3 -m http.server 5174
 Open:
 - `http://127.0.0.1:5174`
 
+## GitHub Pages hosting
+This repo is configured to deploy automatically to GitHub Pages from `main` using:
+- `.github/workflows/pages.yml`
+
+Expected site URL:
+- `https://joeg923.github.io/troop7369game/`
+
+Notes:
+- Deploy runs automatically on each push to `main`.
+- First deployment can take a minute or two after the workflow starts.
+- If Pages is disabled in repo settings, enable Pages and select `GitHub Actions` as the source.
+
 ## Generate/refresh art (Gemini)
 This project includes a Gemini image generator script for field, logo, faces, hats, weapons, props, and pickups.
 
@@ -104,6 +116,7 @@ Artifacts are saved in:
 - `output/web-game/tests/`
 
 ## Project map
+- `.github/workflows/pages.yml`: GitHub Pages deployment workflow
 - `index.html`: layout and overlay screens
 - `styles.css`: page and overlay styling
 - `game.js`: game loop, AI, physics, rendering, audio
